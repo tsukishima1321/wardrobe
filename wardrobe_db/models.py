@@ -9,6 +9,7 @@ class Pictures(Model):
     description = models.CharField(max_length=100, db_collation='utf8mb3_general_ci', blank=True, null=True)
     date = models.DateField(blank=True, null=True)
     is_collection = models.BooleanField(default=False)
+    location = models.JSONField(blank=True, null=True)
 
     class Meta:
         managed = True
@@ -21,6 +22,7 @@ class CollectionItems(Model):
     image_href = models.CharField(max_length=200)
     sort_order = models.IntegerField(default=0)
     liked = models.BooleanField(default=False)
+    location = models.JSONField(blank=True, null=True)
 
     class Meta:
         managed = True

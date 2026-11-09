@@ -1,5 +1,7 @@
 # Wardrobe Project
 
+图片位置字段、照片地图、数据库升级脚本与测试方式见 [图片位置与照片地图](docs/photo-locations.md)。
+
 Wardrobe is a Django-based project that serves as an image bed and database application. It uses Nginx for serving static files and handling SSL, and PostgreSQL for data storage.
 
 See repo [here](https://github.com/tsukishima1321/wardrobe-vue) for the frontend part.

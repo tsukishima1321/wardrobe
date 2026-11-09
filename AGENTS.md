@@ -69,6 +69,7 @@ Main endpoint groups:
 - Search: `/search/`, `/searchhint/`, saved search CRUD.
 - Home discovery: `/home/discovery/` homepage card aggregation.
 - Image detail CRUD: `/image/get/`, `/image/set/`, `/image/delete/`, `/image/new/`, `/text/set/`, blank image workflow.
+- Photo location: `/image/location/preview/` reads EXIF GPS without saving; `/image/locations/` returns geolocated pictures and deduplicated collection members. Both require authentication. See `docs/photo-locations.md` and manual schema script `sql/20261109_photo_locations.sql`.
 - Metadata: keyword/property CRUD, user dictionary CRUD, NLP predict/reload.
 - OCR mission queue: create/reset/list/execute/executeall/clean.
 - Statistics and tips/report generation, including `/report/timeline/` for word-based timeline reports.
@@ -82,6 +83,7 @@ Main endpoint groups:
 Key business entities:
 
 - `Pictures`: primary media record (`href` as PK), metadata (`description`, `date`), `is_collection` flag.
+- `Pictures.location` / `CollectionItems.location`: nullable JSON WGS84 latitude/longitude, optional name, and `exif`/`manual` source. Merge preserves each member's location; changing a standalone location also updates its collection references.
 - `CollectionItems`: collection-image membership, order, liked state.
 - `PicturesOcr`: one-to-one OCR text with `Pictures`.
 - `Keywords`: image keyword tags.
@@ -302,6 +304,7 @@ Initialization:
 - `export_training_data`: dump current training corpus JSON from DB.
 - `export_model_json`: convert model pickle to inspectable JSON.
 - `regen_collection_thumbnails`: rebuild collection cover images in batch.
+- `backfill_photo_locations`: extract EXIF GPS for existing standalone images and collection members; deduplicates source files, preserves existing locations by default, supports `--dry-run`, `--overwrite`, `--image-root`, and `--batch-size`. Skips generated collection covers and unreadable/no-GPS files. See `docs/photo-locations.md`.
 
 Useful for maintenance and model lifecycle automation.
 

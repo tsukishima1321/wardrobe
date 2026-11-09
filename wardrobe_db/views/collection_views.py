@@ -2,6 +2,7 @@ from typing import Dict, Any, Optional, List, Tuple
 from django.db.models import Count, Q
 from django.http import HttpRequest, HttpResponse
 from wardrobe_db.models import Pictures, CollectionItems, Keywords, Properties, PicturesOcr
+from wardrobe_db.location import upload_location
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 import json
@@ -294,6 +295,10 @@ def createCollection(request: HttpRequest) -> HttpResponse:
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def addCollectionItem(request: HttpRequest) -> HttpResponse:
+    try:
+        location = upload_location(request)
+    except ValueError as exc:
+        return HttpResponse(json.dumps({'message': str(exc)}), status=400, content_type='application/json')
     collection_href = request.POST.get('src', '').strip()
     if not collection_href:
         return HttpResponse('Missing collection src', status=400)
@@ -330,7 +335,10 @@ def addCollectionItem(request: HttpRequest) -> HttpResponse:
     max_order = CollectionItems.objects.filter(collection=collection).order_by('-sort_order').values_list('sort_order', flat=True).first()
     sort_order = (max_order or 0) + 1
 
-    CollectionItems.objects.create(collection=collection, image_href=image_href, sort_order=sort_order)
+    existing = Pictures.objects.filter(href=image_href).first()
+    if existing is not None and 'location' not in request.POST:
+        location = existing.location
+    CollectionItems.objects.create(collection=collection, image_href=image_href, sort_order=sort_order, location=location)
 
     threading.Thread(target=_generate_collection_thumbnail, args=(collection_href,), daemon=True).start()
 
@@ -620,7 +628,7 @@ def mergeIntoCollection(request: HttpRequest) -> HttpResponse:
     collection.save()
 
     for i, pic in enumerate(pictures):
-        CollectionItems.objects.create(collection=collection, image_href=pic.href, sort_order=i + 1)
+        CollectionItems.objects.create(collection=collection, image_href=pic.href, sort_order=i + 1, location=pic.location)
 
     if merged_ocr:
         PicturesOcr.objects.create(href=collection, ocr_result=merged_ocr)

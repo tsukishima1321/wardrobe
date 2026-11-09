@@ -164,12 +164,20 @@ def _ensure_picture(href: str, title: str, date_value: datetime.date, tags: Sequ
     if not _image_file_exists(href):
         return None, None, False
 
+    from wardrobe_db.location import extract_exif_location
+    location = None
+    try:
+        with open(os.path.join(settings.IMAGE_STORAGE_PATH, href), 'rb') as image:
+            location = extract_exif_location(image)
+    except OSError:
+        pass
     description = (title or "").strip()[:100]
     picture = Pictures.objects.create(
         href=href,
         description=description,
         date=date_value,
         is_collection=False,
+        location=location,
     )
     BlankPictures.objects.filter(href=href).delete()
     PicturesOcr.objects.get_or_create(href=picture, defaults={"ocr_result": ""})

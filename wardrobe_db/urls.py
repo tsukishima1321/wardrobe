@@ -1,10 +1,13 @@
 from typing import List
+from .views import location_views
 from django.urls import URLPattern, path
 from .views import image_views, search_views, metadata_views, ocr_views, stat_views, backup_views, message_views, diary_views, collection_views, home_views, blog_views
 
 app_name: str = 'wardrobe_db'
 
 urlpatterns: List[URLPattern] = [
+    path('image/location/preview/', location_views.previewLocation, name='previewLocation'),
+    path('image/locations/', location_views.locatedImages, name='locatedImages'),
     path('search/', search_views.search, name='search'),
     path('searchhint/', search_views.searchHint, name='searchHint'),
     path('random/', image_views.random, name='random'),

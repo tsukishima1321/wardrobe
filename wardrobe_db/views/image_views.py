@@ -1,4 +1,5 @@
 from typing import Dict, Any
+from wardrobe_db.location import upload_location, validate_location
 from django.http import HttpRequest, HttpResponse
 from wardrobe_db.models import Pictures, PicturesOcr, OcrMission, Keywords, Properties, BlankPictures, CollectionItems
 from rest_framework.decorators import api_view, permission_classes
@@ -25,6 +26,7 @@ def getImageDetail(request: HttpRequest) -> HttpResponse:
     keywords = [kw.keyword for kw in Keywords.objects.filter(href=src)]
     properties = [{'name': prop.property_name, 'value': prop.value} for prop in Properties.objects.filter(href=src)]
     response = {'src': picture.href, 'title': picture.description, 'date': picture.date.strftime('%Y-%m-%d') if picture.date else None, 'text': ocr_result, 'is_collection': picture.is_collection, 'keywords': keywords, 'properties': properties, 'usedInPosts': get_image_usage(picture.href)}
+    response['location'] = picture.location
     if picture.is_collection:
         items = CollectionItems.objects.filter(collection=picture)
         response['items'] = [{'image_href': item.image_href, 'sort_order': item.sort_order, 'liked': item.liked} for item in items]
@@ -40,11 +42,18 @@ def setImageDetail(request: HttpRequest) -> HttpResponse:
     picture = Pictures.objects.get(href=src)
     if not picture:
         return HttpResponse('Invalid picture', status=400)
+    if 'location' in body:
+        try:
+            picture.location = validate_location(body['location'])
+        except ValueError as exc:
+            return HttpResponse(json.dumps({'message': str(exc)}), status=400, content_type='application/json')
     if title:
         picture.description = title
     if date:
         picture.date = date
     picture.save()
+    if 'location' in body:
+        CollectionItems.objects.filter(image_href=src).update(location=picture.location)
     return HttpResponse(json.dumps({'status':'Success'}), content_type='application/json')
 
 @api_view(['POST'])
@@ -106,6 +115,10 @@ def random(request: HttpRequest) -> HttpResponse:
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def newImage(request: HttpRequest) -> HttpResponse:
+    try:
+        location = upload_location(request)
+    except ValueError as exc:
+        return HttpResponse(json.dumps({'message': str(exc)}), status=400, content_type='application/json')
     url = LOCALHOST + '/api/upload/'
     headers = {'Authorization': request.headers['Authorization']}
     res = requests.post(url, files=request.FILES, headers=headers)
@@ -120,12 +133,12 @@ def newImage(request: HttpRequest) -> HttpResponse:
                 title = ''
             if not date:
                 date = None
-            picture = Pictures(href=src, description=title, date=date)
+            picture = Pictures(href=src, description=title, date=date, location=location)
             picture.save()
             flag = BlankPictures(href=src)
             flag.save()
             return HttpResponse(json.dumps({'status':'Success','md5':src}), content_type='application/json')
-        picture = Pictures(href=src, description=title, date=date)
+        picture = Pictures(href=src, description=title, date=date, location=location)
         picture.save()
         doOCR = request.POST.get('doOCR', False)
         if doOCR and doOCR != 'false' and doOCR != 'False':
