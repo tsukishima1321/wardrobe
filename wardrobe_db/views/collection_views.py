@@ -1,8 +1,11 @@
 from typing import Dict, Any, Optional, List, Tuple
+from django.db import transaction
 from django.db.models import Count, Q
 from django.http import HttpRequest, HttpResponse
 from wardrobe_db.models import Pictures, CollectionItems, Keywords, Properties, PicturesOcr
 from wardrobe_db.location import upload_location
+from wardrobe_db.property_aliases import BUSINESS_DB, normalize_properties, normalize_submitted_properties
+from wardrobe_db.saucenao import source_properties, add_source_properties
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 import json
@@ -266,7 +269,10 @@ def createCollection(request: HttpRequest) -> HttpResponse:
     title = (body.get('title') or '').strip()
     date = body.get('date') or None
     keywords = body.get('keywords', [])
-    properties = body.get('properties', [])
+    try:
+        properties = normalize_submitted_properties(body.get('properties', []))
+    except ValueError as exc:
+        return HttpResponse(json.dumps({'message': str(exc)}), status=400, content_type='application/json')
 
     href = 'col_' + uuid.uuid4().hex[:8] + '.jpg'
     while Pictures.objects.filter(href=href).exists():
@@ -297,6 +303,7 @@ def createCollection(request: HttpRequest) -> HttpResponse:
 def addCollectionItem(request: HttpRequest) -> HttpResponse:
     try:
         location = upload_location(request)
+        recognized = source_properties(json.loads(request.POST.get('sourceProperties', '[]')))
     except ValueError as exc:
         return HttpResponse(json.dumps({'message': str(exc)}), status=400, content_type='application/json')
     collection_href = request.POST.get('src', '').strip()
@@ -328,21 +335,27 @@ def addCollectionItem(request: HttpRequest) -> HttpResponse:
     else:
         return HttpResponse(res.text, status=res.status_code)
 
-    # Check if this image is already in the collection
-    if CollectionItems.objects.filter(collection=collection, image_href=image_href).exists():
-        return HttpResponse(json.dumps({'status': 'Already exists', 'image_href': image_href}), status=400, content_type='application/json')
+    with transaction.atomic(using=BUSINESS_DB):
+        collection = Pictures.objects.select_for_update().filter(href=collection_href, is_collection=True).first()
+        if collection is None:
+            return HttpResponse('Collection not found', status=404)
+        if CollectionItems.objects.filter(collection=collection, image_href=image_href).exists():
+            return HttpResponse(json.dumps({'status': 'Already exists', 'image_href': image_href}), status=400, content_type='application/json')
 
-    max_order = CollectionItems.objects.filter(collection=collection).order_by('-sort_order').values_list('sort_order', flat=True).first()
-    sort_order = (max_order or 0) + 1
+        max_order = CollectionItems.objects.filter(collection=collection).order_by('-sort_order').values_list('sort_order', flat=True).first()
+        sort_order = (max_order or 0) + 1
 
-    existing = Pictures.objects.filter(href=image_href).first()
-    if existing is not None and 'location' not in request.POST:
-        location = existing.location
-    CollectionItems.objects.create(collection=collection, image_href=image_href, sort_order=sort_order, location=location)
+        existing = Pictures.objects.filter(href=image_href).first()
+        if existing is not None and 'location' not in request.POST:
+            location = existing.location
+        CollectionItems.objects.create(collection=collection, image_href=image_href, sort_order=sort_order, location=location)
+        saved_properties = add_source_properties(collection, recognized) if recognized else []
 
     threading.Thread(target=_generate_collection_thumbnail, args=(collection_href,), daemon=True).start()
 
-    return HttpResponse(json.dumps({'status': 'Success', 'image_href': image_href, 'sort_order': sort_order}), content_type='application/json')
+    return HttpResponse(json.dumps({
+        'status': 'Success', 'image_href': image_href, 'sort_order': sort_order, 'properties': saved_properties,
+    }), content_type='application/json')
 
 
 @api_view(['POST'])
@@ -610,19 +623,13 @@ def mergeIntoCollection(request: HttpRequest) -> HttpResponse:
         kws = Keywords.objects.filter(href=pic.href).values_list('keyword', flat=True)
         all_keywords.update(kws)
 
-    seen_props: set = set()
-    all_properties = []
+    all_properties = normalize_properties(
+        {'name': name, 'value': value}
+        for name, value in Properties.objects.filter(href__in=src_hrefs).values_list('property_name', 'value')
+    )
     prop_update_dict: Dict[str, Any] = {}
-    for pic in pictures:
-        props = Properties.objects.filter(href=pic.href)
-        for prop in props:
-            key = (prop.property_name, prop.value)
-            if key not in seen_props:
-                seen_props.add(key)
-                all_properties.append({'name': prop.property_name, 'value': prop.value})
-            if prop.property_name not in prop_update_dict:
-                prop_update_dict[prop.property_name] = []
-            prop_update_dict[prop.property_name].append(prop.value)
+    for prop in all_properties:
+        prop_update_dict.setdefault(prop['name'], []).append(prop['value'])
 
     collection = Pictures(href=href, description=title, date=date, is_collection=True)
     collection.save()

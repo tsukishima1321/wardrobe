@@ -6,14 +6,14 @@ import re
 from typing import Any, Counter as CounterType, DefaultDict, Dict, List, Optional, Tuple
 
 import jieba
-from django.db import connections
+from django.db import connections, transaction
 from django.db.models import Count, F, Max, Min, Q
 from django.http import HttpRequest, HttpResponse
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 
 from wardrobe_db.models import Statistics, StatisticsByKeyword, StatisticsExpanded, StatisticsByKeywordExpanded, BlogPost, BackupRecords, Pictures, CollectionItems, Keywords, Messages, Properties, BlankPictures
-from .common import _extract_body, create_message
+from .common import _extract_body, create_message, superseded_tip_messages
 from .search_views import filter_pictures_by_text
 
 REPORT_GRANULARITIES = {'day', 'month', 'year'}
@@ -26,15 +26,28 @@ def updateStatistics() -> None:
         cursor.callproc('updatestat')
         cursor.callproc('updatestat_expanded')
 
+def _create_latest_tip(level: str, message_type: str, text: str, link: str) -> None:
+    message = create_message(level=level, message_type=message_type, text=text, link=link)
+    if message is not None:
+        Messages.objects.filter(message_type=message_type).exclude(pk=message.pk).delete()
+
+
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
+@transaction.atomic(using='business')
 def generateTips(request: HttpRequest) -> HttpResponse:
+    connection = connections['business']
+    if connection.vendor == 'postgresql':
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_xact_lock(hashtext('wardrobe.generateTips'))")
+    Messages.objects.filter(superseded_tip_messages()).delete()
+
     # 提醒用户写日记和备份
     lastDiaryDate = BlogPost.objects.filter(status='published').aggregate(max_date=Max('date'))['max_date']
     if lastDiaryDate:
         daysSinceLastDiary = (datetime.datetime.now().date() - lastDiaryDate).days
         if daysSinceLastDiary >= 3:
-            create_message(
+            _create_latest_tip(
                 level='tips',
                 message_type='Diary',
                 text=f'It has been {daysSinceLastDiary} days since your last diary entry.', link='/diary'
@@ -45,7 +58,7 @@ def generateTips(request: HttpRequest) -> HttpResponse:
         lastBackupDatetime = datetime.datetime.strptime(lastBackupDate, '%Y%m%d%H%M%S')
         daysSinceLastBackup = (datetime.datetime.now() - lastBackupDatetime).days
         if daysSinceLastBackup >= 5:
-            create_message(
+            _create_latest_tip(
                 level='warning',
                 message_type='Backup',
                 text=f'It has been {daysSinceLastBackup} days since your last backup. Please check the auto backup status!', link='/manage'
@@ -70,7 +83,7 @@ def generateTips(request: HttpRequest) -> HttpResponse:
                 reasons.append(f"the oldest unprocessed one is {days_since_oldest_blank} days ago")
 
         if reasons:
-            create_message(
+            _create_latest_tip(
                 level='tips',
                 message_type='BlankPictures',
                 text=f"You have {' and '.join(reasons)}. Please process or remove them.",
@@ -145,11 +158,11 @@ def generateTips(request: HttpRequest) -> HttpResponse:
             
             report_text = "".join(report_lines)
             
-            create_message(
-            level='tips',
-            message_type='Report',
-            text=report_text,
-            link='/search?dateFrom={}-{:02d}-01&dateTo={}-{:02d}-{}'.format(year, month, year, month, last_day_of_previous_month.day)
+            _create_latest_tip(
+                level='tips',
+                message_type='Report',
+                text=report_text,
+                link='/search?dateFrom={}-{:02d}-01&dateTo={}-{:02d}-{}'.format(year, month, year, month, last_day_of_previous_month.day)
             )
     return HttpResponse(json.dumps({'status': 'Success'}), content_type='application/json')
 

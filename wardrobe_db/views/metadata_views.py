@@ -1,4 +1,5 @@
 from typing import Dict, Any
+from django.db import transaction
 from django.http import HttpRequest, HttpResponse
 from wardrobe_db.models import Pictures, Keywords, Properties, UserDictionary
 from rest_framework.decorators import api_view, permission_classes
@@ -6,6 +7,9 @@ from rest_framework.permissions import IsAuthenticated, AllowAny
 import json
 from .common import _extract_body
 from wardrobe_db.nlp.model import nlp_engine
+from wardrobe_db.property_aliases import (
+    BUSINESS_DB, canonical_property_value, load_aliases, normalize_properties,
+)
 
 @api_view(['POST'])
 @permission_classes([AllowAny])
@@ -38,6 +42,7 @@ def predictMetadata(request: HttpRequest) -> HttpResponse:
             nlp_engine.load()
             
         result = nlp_engine.predict(description)
+        result['properties'] = normalize_properties(result.get('properties') or [])
         return HttpResponse(json.dumps(result, ensure_ascii=False), content_type='application/json')
     except Exception as e:
         return HttpResponse(json.dumps({'error': str(e)}), status=500, content_type='application/json')
@@ -116,12 +121,14 @@ def createProperty(request: HttpRequest) -> HttpResponse:
     value = (body.get('value') or '').strip()
     if not src or not name or not value:
         return HttpResponse('Missing src, name, or value', status=400)
-    picture = Pictures.objects.filter(href=src).first()
-    if not picture:
-        return HttpResponse('Picture does not exist', status=404)
-    if Properties.objects.filter(href=src, property_name=name, value=value).exists():
-        return HttpResponse('Property already exists for picture', status=400)
-    Properties.objects.create(href=picture, property_name=name, value=value)
+    with transaction.atomic(using=BUSINESS_DB):
+        picture = Pictures.objects.select_for_update().filter(href=src).first()
+        if not picture:
+            return HttpResponse('Picture does not exist', status=404)
+        value = canonical_property_value(value, load_aliases())
+        if Properties.objects.filter(href=src, property_name=name, value=value).exists():
+            return HttpResponse('Property already exists for picture', status=400)
+        Properties.objects.create(href=picture, property_name=name, value=value)
     
     if picture.description:
         nlp_engine.update(picture.description, properties={name: [value]}, mode='add')

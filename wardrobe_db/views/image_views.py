@@ -11,6 +11,7 @@ from django.conf import settings
 from .common import LOCALHOST, _extract_body
 from wardrobe_db.nlp.model import nlp_engine
 from wardrobe_db.blog_service import get_image_usage, is_image_referenced
+from wardrobe_db.property_aliases import normalize_submitted_properties
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
@@ -117,6 +118,8 @@ def random(request: HttpRequest) -> HttpResponse:
 def newImage(request: HttpRequest) -> HttpResponse:
     try:
         location = upload_location(request)
+        raw_properties = request.POST.get('properties', '')
+        properties = normalize_submitted_properties(json.loads(raw_properties)) if raw_properties else []
     except ValueError as exc:
         return HttpResponse(json.dumps({'message': str(exc)}), status=400, content_type='application/json')
     url = LOCALHOST + '/api/upload/'
@@ -154,16 +157,10 @@ def newImage(request: HttpRequest) -> HttpResponse:
             for kw in keywordList:
                 keyword = Keywords(href=Pictures.objects.get(href=src), keyword=kw)
                 keyword.save()
-        properties = request.POST.get('properties', '')
         prop_update_dict: Dict[str, Any] = {}
-        if properties:
-            propertyList = json.loads(properties)
-            for prop in propertyList:
-                property = Properties(href=Pictures.objects.get(href=src), property_name=prop['name'], value=prop['value'])
-                property.save()
-                if prop['name'] not in prop_update_dict:
-                    prop_update_dict[prop['name']] = []
-                prop_update_dict[prop['name']].append(prop['value'])
+        for prop in properties:
+            Properties.objects.create(href=picture, property_name=prop['name'], value=prop['value'])
+            prop_update_dict.setdefault(prop['name'], []).append(prop['value'])
 
         if title:
             kw_list = json.loads(keywords) if keywords else []

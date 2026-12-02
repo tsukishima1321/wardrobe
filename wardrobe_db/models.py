@@ -58,6 +58,15 @@ class Properties(Model):
         db_table = 'properties'
 
 
+class PropertyValueAlias(Model):
+    alias = models.CharField(max_length=100)
+    alias_key = models.CharField(max_length=300, unique=True, editable=False)
+    canonical_value = models.CharField(max_length=100)
+
+    class Meta:
+        db_table = 'property_value_aliases'
+
+
 class Statistics(Model):
     totalamount = models.IntegerField()
     lastyearamount = models.IntegerField()

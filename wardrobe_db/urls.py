@@ -1,11 +1,14 @@
 from typing import List
-from .views import location_views
+from .views import location_views, saucenao_views, property_alias_views
 from django.urls import URLPattern, path
 from .views import image_views, search_views, metadata_views, ocr_views, stat_views, backup_views, message_views, diary_views, collection_views, home_views, blog_views
 
 app_name: str = 'wardrobe_db'
 
 urlpatterns: List[URLPattern] = [
+    path('saucenao/config/', saucenao_views.config, name='saucenaoConfig'),
+    path('saucenao/search/', saucenao_views.search, name='saucenaoSearch'),
+    path('saucenao/apply/', saucenao_views.apply, name='saucenaoApply'),
     path('image/location/preview/', location_views.previewLocation, name='previewLocation'),
     path('image/locations/', location_views.locatedImages, name='locatedImages'),
     path('search/', search_views.search, name='search'),
@@ -19,6 +22,9 @@ urlpatterns: List[URLPattern] = [
     path('keyword/list/', metadata_views.listKeywords, name='listKeywords'),
     path('keyword/create/', metadata_views.createKeyword, name='createKeyword'),
     path('keyword/delete/', metadata_views.deleteKeyword, name='deleteKeyword'),
+    path('property/aliases/', property_alias_views.aliases, name='propertyAliases'),
+    path('property/aliases/<int:alias_id>/', property_alias_views.alias_detail, name='propertyAliasDetail'),
+    path('property/normalize/', property_alias_views.normalize, name='normalizeProperties'),
     path('property/list/', metadata_views.listProperties, name='listProperties'),
     path('property/create/', metadata_views.createProperty, name='createProperty'),
     path('property/delete/', metadata_views.deleteProperty, name='deleteProperty'),

@@ -71,10 +71,12 @@ Main endpoint groups:
 - Image detail CRUD: `/image/get/`, `/image/set/`, `/image/delete/`, `/image/new/`, `/text/set/`, blank image workflow.
 - Photo location: `/image/location/preview/` reads EXIF GPS without saving; `/image/locations/` returns geolocated pictures and deduplicated collection members. Both require authentication. See `docs/photo-locations.md` and manual schema script `sql/20261109_photo_locations.sql`.
 - Metadata: keyword/property CRUD, user dictionary CRUD, NLP predict/reload.
+- Property aliases: `GET/POST /property/aliases/` and `PUT/DELETE /property/aliases/<id>/` manage global value mappings. `POST /property/normalize/` applies them to a batch of draft properties. The same rules run on predictions, SauceNAO results, and incoming property writes.
+- SauceNAO: `GET/PUT /saucenao/config/` manages the server-side key, `POST /saucenao/search/` accepts an uploaded image or an existing image reference, and `POST /saucenao/apply/` adds confirmed author and character properties. These endpoints require authentication. Confirmed collection member results are saved as collection properties.
 - OCR mission queue: create/reset/list/execute/executeall/clean.
 - Statistics and tips/report generation, including `/report/timeline/` for word-based timeline reports.
 - Backup records and backup file operations.
-- Message center list/read/delete/clear and stream (SSE-like endpoint).
+- Message center list/read/delete/clear and stream (SSE-like endpoint). Generated diary, backup, blank-picture and monthly report tips retain one message per type.
 - Blog CRUD, rich-text content, tags, archive, search, image backlinks and legacy `/diary/*` compatibility.
 - Collection CRUD, like/list, and merge-into-collection (`/collection/merge/`).
 
@@ -88,6 +90,7 @@ Key business entities:
 - `PicturesOcr`: one-to-one OCR text with `Pictures`.
 - `Keywords`: image keyword tags.
 - `Properties`: structured metadata key/value pairs.
+- `PropertyValueAlias`: business database table for alias-to-canonical property values. Apply `sql/20261202_property_value_aliases.sql` before deploying this code. Matching ignores case and whitespace runs, resolves chains, and applies to values of any property name.
 - `OcrMission`: OCR task queue with status (`waiting/processing/finished`).
 - `SavedSearch`: named search filter presets.
 - `BackupRecords`: backup timestamp + comment ledger.
@@ -332,6 +335,7 @@ Defined/used in settings and scripts:
 - `wardrobe_localhost`
 - `wardrobe_backupdir`
 - `wardrobe_db_name` (used by scripts)
+- SauceNAO's API key is set in the frontend management configuration. Django stores it in `.saucenao-key` with owner-only permissions and returns only whether it is configured. The service account needs write access to the directory to change it.
 
 Storage settings:
 

@@ -146,3 +146,6 @@ GitHub.sublime-settings
 !.vscode/extensions.json 
 
 wardrobe_db/nlp/data/
+
+.saucenao-key
+.saucenao-key-*
