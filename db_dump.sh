@@ -1,14 +1,16 @@
-#!/bin/sh
+#!/bin/bash
 
 source /etc/profile
 source ~/.bashrc
+
+set -e -o pipefail
 
 dbname=$wardrobe_db_name
 
 time=$(date "+%Y%m%d%H%M%S")
 
-
 temp_dir=$(mktemp -d)
+trap 'rm -rf -- "$temp_dir"' EXIT
 
 openssl rand -base64 32 > $temp_dir/key.bin
 

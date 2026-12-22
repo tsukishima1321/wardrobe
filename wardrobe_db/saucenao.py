@@ -95,7 +95,7 @@ def search(image, api_key):
     try:
         response = requests.post(
             'https://saucenao.com/search.php',
-            data={'api_key': api_key, 'output_type': 2, 'numres': 8, 'db': 999},
+            data={'api_key': api_key, 'output_type': 2, 'numres': 3, 'db': 999},
             files={'file': ('image.jpg', buffer.getvalue(), 'image/jpeg')},
             timeout=(5, 25),
             allow_redirects=False,

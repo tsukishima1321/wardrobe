@@ -62,7 +62,7 @@ def search(request):
 
     image = request.FILES.get('image')
     src = request.data.get('src') if isinstance(request.data, Mapping) else None
-    if bool(image) == bool(src):
+    if not image and not src:
         return Response({'message': '请选择一张图片进行识图。'}, status=400)
 
     try:
