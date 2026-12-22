@@ -469,7 +469,7 @@ def _build_digest_module(today: datetime.date) -> Dict[str, Any]:
             'type': 'backup',
             'severity': 'warning',
             'text': '距离上次备份已经超过 5 天，适合检查一下备份状态。',
-            'link': '/manage',
+            'link': '/manage?section=backup',
         })
 
     highlights = []

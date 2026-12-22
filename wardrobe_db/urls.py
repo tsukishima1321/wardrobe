@@ -1,5 +1,5 @@
 from typing import List
-from .views import location_views, saucenao_views, property_alias_views
+from .views import aliyunpan_views, location_views, saucenao_views, property_alias_views
 from django.urls import URLPattern, path
 from .views import image_views, search_views, metadata_views, ocr_views, stat_views, backup_views, message_views, diary_views, collection_views, home_views, blog_views
 
@@ -50,6 +50,7 @@ urlpatterns: List[URLPattern] = [
     path('savedsearch/list/', search_views.listSavedSearchFilters, name='listSavedSearch'),
     path('savedsearch/delete/', search_views.deleteSavedSearch, name='deleteSavedSearch'),
     path('savedsearch/get/', search_views.getSavedSearchFilter, name='getSavedSearch'),
+    path('backup/aliyunpan/', aliyunpan_views.cloud_backup, name='cloudBackup'),
     path('backup/list/', backup_views.list_backups, name='listBackups'),
     path('backup/create/', backup_views.create_backup, name='createBackup'),
     path('backup/download/', backup_views.download_backup, name='downloadBackup'),

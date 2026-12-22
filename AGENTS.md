@@ -76,7 +76,8 @@ Main endpoint groups:
 - OCR mission queue: create/reset/list/execute/executeall/clean.
 - Statistics and tips/report generation, including `/report/timeline/` for word-based timeline reports.
 - Backup records and backup file operations.
-- Message center list/read/delete/clear and stream (SSE-like endpoint). Generated diary, backup, blank-picture and monthly report tips retain one message per type.
+- Staff-only cloud backup status and login at `/backup/aliyunpan/`. See section 5.8.
+- Message center list/read/delete/clear and stream (SSE-like endpoint). Generated diary, database backup, cloud backup, blank-picture and monthly report tips retain one message per type.
 - Blog CRUD, rich-text content, tags, archive, search, image backlinks and legacy `/diary/*` compatibility.
 - Collection CRUD, like/list, and merge-into-collection (`/collection/merge/`).
 
@@ -218,6 +219,15 @@ Responsibilities:
 - List/create/delete backup records.
 - Trigger shell backup script (`db_dump.sh`) through subprocess.
 - Serve backup archive download with JWT token query validation.
+
+### Cloud backups
+
+- `/#/manage?section=backup` combines database archives and Aliyun Drive. Alerts open the cloud controls on this page using `/#/manage?section=cloud`.
+- The staff-only `/backup/aliyunpan/` API reads the user unit, CLI configuration and Bolt v2 upload records. Counts describe client records. Account checks use Aliyun Drive getDriveInfo with a cache of up to 60 seconds. Use GET with `?refresh=1` to bypass the cache.
+- `generateTips` checks cloud health before opening the business transaction. One `CloudBackup` warning combines account failures, stopped services and failed uploads. A confirmed recovery removes the warning via the message stream. An inconclusive check preserves it.
+- POST actions `service-start`, `service-stop` and `service-restart` operate only on `wardrobe-aliyunpan.service`. POST `start`, `confirm` and `cancel` manage an isolated login attempt. GET with `?login=1` returns the current administrator's attempt. Keep the authorization URL and credentials out of logs. The new account must match the configured upload tasks before switching credentials and restarting.
+- Run Django and the service as the same Unix user. The defaults use aliyunpan v0.4.0 at `/usr/local/bin/aliyunpan` and existing configuration in `~/aliyunconfig`. Keep `ALIYUNPAN_CONFIG_DIR` and `WARDROBE_ALIYUNPAN_BIN` in sync with the unit if overriding paths. No database migration is needed.
+- Install `systemd/wardrobe-aliyunpan.service` under `~/.config/systemd/user/`, then run `systemctl --user daemon-reload`. Stop any standalone sync process before `systemctl --user enable --now wardrobe-aliyunpan.service`. Enable lingering with `loginctl enable-linger "$USER"` for boot without login. The unit retries exits after 20 seconds. Explicit stops leave boot activation enabled.
 
 ## 5.9 `wardrobe_db/views/message_views.py`
 

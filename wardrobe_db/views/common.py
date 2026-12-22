@@ -10,7 +10,7 @@ from django.utils import timezone
 logger = logging.getLogger('db')
 LOCALHOST = settings.LOCALHOST
 
-GENERATED_TIP_TYPES = ('Diary', 'Backup', 'BlankPictures', 'Report')
+GENERATED_TIP_TYPES = ('Diary', 'Backup', 'CloudBackup', 'BlankPictures', 'Report')
 
 
 def superseded_tip_messages() -> Q:

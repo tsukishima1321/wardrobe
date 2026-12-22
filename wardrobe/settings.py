@@ -225,3 +225,7 @@ LOCALHOST = os.environ['wardrobe_localhost']
 
 BACKUP_PATH = os.environ['wardrobe_backupdir']
 BACKUP_SCRIPT_PATH = os.path.join(BASE_DIR, 'db_dump.sh')
+
+# The sync process and Django must run as the same Unix user.
+ALIYUNPAN_CONFIG_DIR = Path(os.getenv('ALIYUNPAN_CONFIG_DIR', '~/aliyunconfig')).expanduser().resolve()
+ALIYUNPAN_BIN = os.getenv('WARDROBE_ALIYUNPAN_BIN', '/usr/local/bin/aliyunpan')

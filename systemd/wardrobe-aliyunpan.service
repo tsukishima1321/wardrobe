@@ -1,0 +1,20 @@
+[Unit]
+Description=Wardrobe Aliyun Drive backups
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+WorkingDirectory=%h
+Environment=ALIYUNPAN_CONFIG_DIR=%h/aliyunconfig
+Environment=ALIYUNPAN_VERBOSE=0
+ExecStart=/usr/local/bin/aliyunpan sync start
+# The CLI also returns zero on some startup failures. Explicit stops stay stopped.
+Restart=always
+RestartSec=20s
+KillSignal=SIGINT
+TimeoutStopSec=12s
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

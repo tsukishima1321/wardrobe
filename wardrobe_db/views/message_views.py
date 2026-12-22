@@ -67,11 +67,18 @@ async def streamMessages(request: HttpRequest) -> StreamingHttpResponse:
                 # A tip's transaction can commit after a message with a higher ID.
                 return list(
                     Messages.objects.filter(Q(id__gt=last_id) | tip_types)
-                    .exclude(pk__in=sent_tips.values())
+                    # Keep the small cloud tip in the snapshot to detect recovery.
+                    .exclude(pk__in=[pk for kind, pk in sent_tips.items() if kind != 'CloudBackup'])
                     .exclude(superseded_tip_messages()).order_by('id')
                 )
 
             new_messages = await sync_to_async(get_new_messages)()
+            previous_cloud = sent_tips.get('CloudBackup')
+            if previous_cloud is not None:
+                if not any(m.message_type == 'CloudBackup' for m in new_messages):
+                    sent_tips.pop('CloudBackup')
+                    yield f"event: cloud-resolved\ndata: {previous_cloud}\n\n"
+                new_messages = [m for m in new_messages if m.id != previous_cloud]
             if not new_messages:
                 yield ": keep-alive\n\n"
             for message in new_messages:

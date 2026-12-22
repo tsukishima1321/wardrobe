@@ -13,7 +13,8 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 
 from wardrobe_db.models import Statistics, StatisticsByKeyword, StatisticsExpanded, StatisticsByKeywordExpanded, BlogPost, BackupRecords, Pictures, CollectionItems, Keywords, Messages, Properties, BlankPictures
-from .common import _extract_body, create_message, superseded_tip_messages
+from wardrobe_db.aliyunpan import service as cloud_backup
+from .common import _extract_body, create_message, superseded_tip_messages, logger
 from .search_views import filter_pictures_by_text
 
 REPORT_GRANULARITIES = {'day', 'month', 'year'}
@@ -34,13 +35,29 @@ def _create_latest_tip(level: str, message_type: str, text: str, link: str) -> N
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
-@transaction.atomic(using='business')
 def generateTips(request: HttpRequest) -> HttpResponse:
+    # Keep the remote account check outside the database transaction and lock.
+    try:
+        warning = cloud_backup.warning(cloud_backup.status())
+    except (cloud_backup.CloudError, OSError, TypeError, ValueError, AttributeError, KeyError):
+        logger.warning('无法检查云盘备份状态')
+        warning = None
+    return _generate_tips(warning)
+
+
+@transaction.atomic(using='business')
+def _generate_tips(cloud_warning: Optional[str]) -> HttpResponse:
     connection = connections['business']
     if connection.vendor == 'postgresql':
         with connection.cursor() as cursor:
             cursor.execute("SELECT pg_advisory_xact_lock(hashtext('wardrobe.generateTips'))")
     Messages.objects.filter(superseded_tip_messages()).delete()
+
+    if cloud_warning:
+        _create_latest_tip('warning', 'CloudBackup', cloud_warning, '/manage?section=cloud')
+    elif cloud_warning == '':
+        # Inconclusive checks must not clear an existing warning.
+        Messages.objects.filter(message_type='CloudBackup').delete()
 
     # 提醒用户写日记和备份
     lastDiaryDate = BlogPost.objects.filter(status='published').aggregate(max_date=Max('date'))['max_date']
@@ -61,7 +78,7 @@ def generateTips(request: HttpRequest) -> HttpResponse:
             _create_latest_tip(
                 level='warning',
                 message_type='Backup',
-                text=f'It has been {daysSinceLastBackup} days since your last backup. Please check the auto backup status!', link='/manage'
+                text=f'It has been {daysSinceLastBackup} days since your last backup. Please check the auto backup status!', link='/manage?section=backup'
             )
 
     # 查询BlankPictures，若数量较多或日期较久未清理则提醒用户
